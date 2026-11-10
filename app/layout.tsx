@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "웹서버보안프로그래밍 — 5주차 공지사항 게시판",
-  description: "Next.js 16 App Router 실습 — 공지사항 게시판 (5주차)",
+  title: "웹서버보안프로그래밍 — 쇼핑몰과 SNS 실습",
+  description: "Next.js App Router, Auth.js, MongoDB로 구현한 쇼핑몰·SNS 보안 실습",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

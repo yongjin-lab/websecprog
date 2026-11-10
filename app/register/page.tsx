@@ -1,11 +1,16 @@
 import { registerAction } from "@/lib/actions";
 import { SubmitButton } from "@/components/SubmitButton";
 
-export default function RegisterPage() {
+type Props = { searchParams: Promise<{ next?: string }> };
+
+export default async function RegisterPage({ searchParams }: Props) {
+  const { next } = await searchParams;
+
   return (
     <div className="mx-auto flex max-w-sm flex-1 flex-col gap-6 px-8 py-16">
       <h1 className="text-2xl font-semibold text-black dark:text-zinc-50">회원가입</h1>
       <form action={registerAction} className="flex flex-col gap-4">
+        {next && <input type="hidden" name="next" value={next} />}
         <div className="flex flex-col gap-1.5">
           <label htmlFor="name" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
             이름

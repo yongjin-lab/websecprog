@@ -22,12 +22,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "비밀번호", type: "password" },
       },
       async authorize(credentials) {
-        const email = typeof credentials?.email === "string" ? credentials.email : undefined;
+        const email = typeof credentials?.email === "string" ? credentials.email.trim().toLowerCase() : undefined;
         const password = typeof credentials?.password === "string" ? credentials.password : undefined;
         if (!email || !password) return null;
 
         await connectDB();
-        const user = await User.findOne({ email: email.toLowerCase() }).lean<UserDocLike>();
+        const user = await User.findOne({ email }).lean<UserDocLike>();
         if (!user) return null; // 존재하지 않는 이메일
 
         // bcrypt.compare: 입력한 비밀번호를 다시 해싱해서 저장된 해시와 비교합니다.
@@ -39,7 +39,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: String(user._id),
           name: user.name,
           email: user.email,
-          role: user.role ?? "user",
+          role: user.role === "admin" ? "admin" : "user",
         };
       },
     }),

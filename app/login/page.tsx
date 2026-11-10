@@ -2,10 +2,10 @@ import Link from "next/link";
 import { loginAction } from "@/lib/actions";
 import { SubmitButton } from "@/components/SubmitButton";
 
-type Props = { searchParams: Promise<{ error?: string }> };
+type Props = { searchParams: Promise<{ error?: string; next?: string }> };
 
 export default async function LoginPage({ searchParams }: Props) {
-  const { error } = await searchParams;
+  const { error, next } = await searchParams;
 
   return (
     <div className="mx-auto flex max-w-sm flex-1 flex-col gap-6 px-8 py-16">
@@ -18,6 +18,7 @@ export default async function LoginPage({ searchParams }: Props) {
       )}
 
       <form action={loginAction} className="flex flex-col gap-4">
+        {next && <input type="hidden" name="next" value={next} />}
         <div className="flex flex-col gap-1.5">
           <label htmlFor="email" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
             이메일
@@ -47,7 +48,7 @@ export default async function LoginPage({ searchParams }: Props) {
 
       <p className="text-sm text-zinc-500 dark:text-zinc-400">
         계정이 없나요?{" "}
-        <Link href="/register" className="font-medium text-zinc-950 underline underline-offset-4 dark:text-zinc-50">
+        <Link href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"} className="font-medium text-zinc-950 underline underline-offset-4 dark:text-zinc-50">
           회원가입
         </Link>
       </p>

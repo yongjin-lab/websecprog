@@ -1,5 +1,17 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## SNS practice routes
+
+- `/posts`: public feed and post detail pages
+- `/posts/new`: write a post, save an anonymous draft, or publish while signed in
+- `/drafts`: resume the current browser's anonymous draft (expires after 7 days)
+- `/my/posts`: list, edit, and delete only the signed-in user's posts
+- `/admin/reports`: review reports and keep, hide, or remove a post
+
+To grant the SNS moderation role, set that account's `role` field to `admin` in MongoDB. New accounts default to `user`, and public sign-up does not accept a role. After changing a role, sign out and sign in again so the JWT session receives the new role.
+
+Report decisions update both the report record and post in one MongoDB transaction, so use MongoDB Atlas or another replica-set deployment that supports transactions.
+
 ## Getting Started
 
 First, run the development server:
