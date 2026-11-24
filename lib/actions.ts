@@ -12,142 +12,8 @@ import { addToCart, updateCartQty, removeFromCart, getCartLines, clearCart } fro
 import { createOrder } from "@/lib/orders";
 import { createNotice, deleteNotice, getNotice } from "@/lib/notices";
 import { createUser } from "@/lib/users";
+import { checkLoginRateLimit } from "@/lib/rateLimit";
 import { signIn, signOut, auth } from "@/auth";
-import { createPost, deleteOwnPost, getPost, updateOwnPost } from "@/lib/posts";
-import { deleteAnonymousDraft, getAnonymousDraft, saveAnonymousDraft, validatePostContent } from "@/lib/drafts";
-import { createReport, resolveReport } from "@/lib/reports";
-
-function requireAdmin(role: string | undefined): void {
-  if (role !== "admin") throw new Error("관리자 권한이 필요합니다.");
-}
-
-function getLocalRedirectPath(value: FormDataEntryValue | null): string {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
-    return "/";
-  }
-  try {
-    const url = new URL(value, "http://localhost");
-    return url.origin === "http://localhost" ? `${url.pathname}${url.search}${url.hash}` : "/";
-  } catch {
-    return "/";
-  }
-}
-
-export async function saveAnonymousDraftAction(formData: FormData) {
-  const content = validatePostContent(String(formData.get("content") ?? ""));
-  await saveAnonymousDraft(content);
-  revalidatePath("/drafts");
-  redirect("/drafts?saved=1");
-}
-
-export async function saveDraftAndLoginAction(formData: FormData) {
-  const content = validatePostContent(String(formData.get("content") ?? ""));
-  await saveAnonymousDraft(content);
-  revalidatePath("/drafts");
-  redirect("/login?next=%2Fdrafts");
-}
-
-export async function discardAnonymousDraftAction() {
-  await deleteAnonymousDraft();
-  revalidatePath("/drafts");
-  redirect("/drafts");
-}
-
-export async function publishPostAction(formData: FormData) {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-
-  const fromSavedDraft = String(formData.get("useSavedDraft") ?? "") === "1";
-  const draft = fromSavedDraft ? await getAnonymousDraft() : null;
-  if (fromSavedDraft && !draft) throw new Error("저장된 초안을 찾을 수 없습니다. 다시 작성해주세요.");
-
-  const rawContent = fromSavedDraft ? draft!.content : String(formData.get("content") ?? "");
-  const content = validatePostContent(rawContent);
-  const post = await createPost({
-    authorId: session.user.id,
-    authorName: session.user.name?.trim() || "이름 없음",
-    content,
-  });
-
-  if (fromSavedDraft) await deleteAnonymousDraft();
-  revalidatePath("/posts");
-  revalidatePath("/my/posts");
-  revalidatePath("/drafts");
-  redirect(`/posts/${post.id}`);
-}
-
-export async function updateOwnPostAction(formData: FormData) {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-  const id = String(formData.get("id") ?? "");
-  const content = validatePostContent(String(formData.get("content") ?? ""));
-  const updated = await updateOwnPost(id, session.user.id, content);
-  if (!updated) throw new Error("게시물을 찾을 수 없거나 수정 권한이 없습니다.");
-  revalidatePath("/posts");
-  revalidatePath(`/posts/${id}`);
-  revalidatePath("/my/posts");
-  redirect(`/posts/${id}`);
-}
-
-export async function deleteOwnPostAction(formData: FormData) {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-  const id = String(formData.get("id") ?? "");
-  const deleted = await deleteOwnPost(id, session.user.id);
-  if (!deleted) throw new Error("게시물을 찾을 수 없거나 삭제 권한이 없습니다.");
-  revalidatePath("/posts");
-  revalidatePath("/my/posts");
-  redirect("/my/posts");
-}
-
-export async function reportPostAction(formData: FormData) {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-  const postId = String(formData.get("postId") ?? "");
-  const reason = String(formData.get("reason") ?? "").trim();
-  if (!reason || reason.length > 500) throw new Error("신고 사유를 1~500자로 입력해주세요.");
-
-  const post = await getPost(postId);
-  if (!post || post.status !== "published") throw new Error("신고할 게시물을 찾을 수 없습니다.");
-  if (post.authorId === session.user.id) throw new Error("본인 게시물은 신고할 수 없습니다.");
-
-  try {
-    await createReport({ postId, reporterId: session.user.id, reason });
-  } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
-      throw new Error("이미 이 게시물을 신고했습니다.");
-    }
-    throw error;
-  }
-  revalidatePath("/admin/reports");
-  redirect(`/posts/${postId}?reported=1`);
-}
-
-export async function resolveReportAction(formData: FormData) {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-  requireAdmin(session.user.role);
-
-  const reportId = String(formData.get("reportId") ?? "");
-  const resolution = String(formData.get("resolution") ?? "");
-  const note = String(formData.get("note") ?? "").trim();
-  if (!["hidden", "restored", "removed"].includes(resolution)) {
-    throw new Error("올바르지 않은 처리 방법입니다.");
-  }
-  if (note.length > 500) throw new Error("처리 메모는 500자까지 입력할 수 있습니다.");
-
-  const result = await resolveReport({
-    reportId,
-    handledBy: session.user.id,
-    resolution: resolution as "hidden" | "restored" | "removed",
-    note,
-  });
-  if (!result) throw new Error("대기 중인 신고를 찾을 수 없습니다.");
-
-  revalidatePath("/posts");
-  revalidatePath("/admin/reports");
-  redirect("/admin/reports?resolved=1");
-}
 
 // 10주차부터 상품 목록/상세 페이지는 "좋아요" 대신 실제 장바구니 담기를
 // 지원합니다. 폼에서 넘어온 수량(qty)을 그대로 믿지 않고, 실제 재고를
@@ -326,24 +192,28 @@ export async function registerAction(formData: FormData) {
   }
 
   await createUser({ name, email, password });
-  await signIn("credentials", {
-    email,
-    password,
-    redirectTo: getLocalRedirectPath(formData.get("next")),
-  });
+  await signIn("credentials", { email, password, redirectTo: "/" });
 }
 
 // 로그인. Auth.js는 로그인 실패도 "에러를 던지는 방식"으로 알려줍니다.
 // AuthError만 따로 잡아서 /login?error=1 로 돌려보내고, 그 외의 에러
 // (Next.js의 리다이렉트 신호 포함)는 그대로 다시 던져야 합니다 — 여기서
 // 삼켜버리면 로그인 성공 후 리다이렉트까지 막혀버립니다.
+//
+// ✅ [14주차 · 신규] signIn을 호출하기 "전에" 먼저 Rate Limiting을
+// 검사합니다. 이렇게 하면 제한에 걸렸을 때는 DB 조회나 bcrypt.compare
+// 같은 비싼 작업을 아예 실행하지 않습니다 — 공격자에게 서버 자원을
+// 낭비하지 않는다는 의미도 있습니다. 식별자로는 입력된 이메일을
+// 씁니다(lib/rateLimit.ts의 주석 참고).
 export async function loginAction(formData: FormData) {
+  const email = typeof formData.get("email") === "string" ? String(formData.get("email")) : "";
+  const { allowed, retryAfterSeconds } = checkLoginRateLimit(email);
+  if (!allowed) {
+    redirect(`/login?error=ratelimited&retry=${retryAfterSeconds}`);
+  }
+
   try {
-    await signIn("credentials", {
-      email: String(formData.get("email") ?? ""),
-      password: String(formData.get("password") ?? ""),
-      redirectTo: getLocalRedirectPath(formData.get("next")),
-    });
+    await signIn("credentials", formData);
   } catch (error) {
     if (error instanceof AuthError) {
       redirect("/login?error=1");
